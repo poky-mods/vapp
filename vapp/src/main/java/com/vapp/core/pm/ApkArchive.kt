@@ -26,6 +26,7 @@ internal object ApkArchive {
         val targetSdk: Int,
         val minSdk: Int,
         val launchActivity: String?,
+        val applicationClass: String?,
     )
 
     fun parse(context: Context, apkPath: String): Parsed? {
@@ -41,6 +42,7 @@ internal object ApkArchive {
             targetSdk = app.targetSdkVersion,
             minSdk = app.minSdkVersion,
             launchActivity = launchActivity(info),
+            applicationClass = app.className?.takeIf { it.isNotBlank() },
         )
     }
 

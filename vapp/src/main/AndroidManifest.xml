@@ -2,44 +2,44 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <!--
-      Guest process pool. Each slot hosts one clone at a time. The count here is
-      asserted by tools/check_project.py against Engine.PROCESS_POOL_SIZE so the
-      manifest and the engine cannot drift apart.
+      Guest process pool + stub component pool.
+
+      Each slot (`:vpN`) hosts one clone at a time, and each slot declares one
+      stub per launch variant so a guest activity's launch mode and orientation
+      can be expressed with a class declaration instead of a runtime flag.
+      tools/check_project.py asserts that this list matches
+      Engine.PROCESS_POOL_SIZE and LaunchPolicy.StubVariant, so the manifest and
+      the engine cannot drift apart.
     -->
     <application>
 
-        <activity
-            android:name=".engine.StubActivity0"
-            android:exported="false"
-            android:process=":p0" />
-        <activity
-            android:name=".engine.StubActivity1"
-            android:exported="false"
-            android:process=":p1" />
-        <activity
-            android:name=".engine.StubActivity2"
-            android:exported="false"
-            android:process=":p2" />
-        <activity
-            android:name=".engine.StubActivity3"
-            android:exported="false"
-            android:process=":p3" />
-        <activity
-            android:name=".engine.StubActivity4"
-            android:exported="false"
-            android:process=":p4" />
-        <activity
-            android:name=".engine.StubActivity5"
-            android:exported="false"
-            android:process=":p5" />
-        <activity
-            android:name=".engine.StubActivity6"
-            android:exported="false"
-            android:process=":p6" />
-        <activity
-            android:name=".engine.StubActivity7"
-            android:exported="false"
-            android:process=":p7" />
+        <!-- slot 0 -->
+        <activity android:name=".engine.StubActivityP0" android:exported="false" android:process=":vp0" />
+        <activity android:name=".engine.StubActivityP0SingleTop" android:exported="false" android:process=":vp0" android:launchMode="singleTop" />
+        <activity android:name=".engine.StubActivityP0SingleTask" android:exported="false" android:process=":vp0" android:launchMode="singleTask" />
+        <activity android:name=".engine.StubActivityP0Portrait" android:exported="false" android:process=":vp0" android:screenOrientation="portrait" />
+        <activity android:name=".engine.StubActivityP0Landscape" android:exported="false" android:process=":vp0" android:screenOrientation="landscape" />
+
+        <!-- slot 1 -->
+        <activity android:name=".engine.StubActivityP1" android:exported="false" android:process=":vp1" />
+        <activity android:name=".engine.StubActivityP1SingleTop" android:exported="false" android:process=":vp1" android:launchMode="singleTop" />
+        <activity android:name=".engine.StubActivityP1SingleTask" android:exported="false" android:process=":vp1" android:launchMode="singleTask" />
+        <activity android:name=".engine.StubActivityP1Portrait" android:exported="false" android:process=":vp1" android:screenOrientation="portrait" />
+        <activity android:name=".engine.StubActivityP1Landscape" android:exported="false" android:process=":vp1" android:screenOrientation="landscape" />
+
+        <!-- slot 2 -->
+        <activity android:name=".engine.StubActivityP2" android:exported="false" android:process=":vp2" />
+        <activity android:name=".engine.StubActivityP2SingleTop" android:exported="false" android:process=":vp2" android:launchMode="singleTop" />
+        <activity android:name=".engine.StubActivityP2SingleTask" android:exported="false" android:process=":vp2" android:launchMode="singleTask" />
+        <activity android:name=".engine.StubActivityP2Portrait" android:exported="false" android:process=":vp2" android:screenOrientation="portrait" />
+        <activity android:name=".engine.StubActivityP2Landscape" android:exported="false" android:process=":vp2" android:screenOrientation="landscape" />
+
+        <!-- slot 3 -->
+        <activity android:name=".engine.StubActivityP3" android:exported="false" android:process=":vp3" />
+        <activity android:name=".engine.StubActivityP3SingleTop" android:exported="false" android:process=":vp3" android:launchMode="singleTop" />
+        <activity android:name=".engine.StubActivityP3SingleTask" android:exported="false" android:process=":vp3" android:launchMode="singleTask" />
+        <activity android:name=".engine.StubActivityP3Portrait" android:exported="false" android:process=":vp3" android:screenOrientation="portrait" />
+        <activity android:name=".engine.StubActivityP3Landscape" android:exported="false" android:process=":vp3" android:screenOrientation="landscape" />
 
     </application>
 

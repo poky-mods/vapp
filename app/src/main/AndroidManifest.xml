@@ -8,6 +8,8 @@
         android:name="android.permission.QUERY_ALL_PACKAGES"
         tools:ignore="QueryAllPackagesPermission" />
 
+    <!-- tools:replace is required: androidx.core (pulled in by :vapp) declares
+         its own appComponentFactory, and Android allows exactly one. -->
     <application
         android:name=".VAppApplication"
         android:allowBackup="true"
@@ -19,7 +21,8 @@
         android:requestLegacyExternalStorage="true"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
-        android:theme="@style/Theme.VApp">
+        android:theme="@style/Theme.VApp"
+        tools:replace="android:appComponentFactory">
 
         <activity
             android:name=".MainActivity"

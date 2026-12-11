@@ -63,8 +63,6 @@ android {
             useLegacyPackaging = true
         }
     }
-    
-    // no tests, compiler will give errors on ci
 }
 
 dependencies {
@@ -72,5 +70,6 @@ dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.appcompat)
 
-   // testImplementation(libs.junit)
+    // Pure-JVM tests only (paths, slot keying). No android mocks needed.
+    testImplementation(libs.junit)
 }

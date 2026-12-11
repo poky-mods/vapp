@@ -73,8 +73,13 @@ internal object HiddenApi {
      */
     private fun clearHiddenApiFlags(runtime: Any, vmRuntimeClass: Class<*>) {
         for (fieldName in listOf("hiddenApiExemptions", "hiddenApiPolicy")) {
-            val field: Field = runCatching { vmRuntimeClass.getDeclaredField(fieldName) }
-                .getOrElse { continue }
+            // Plain try/catch rather than a lambda: `continue` is not allowed
+            // inside a lambda body.
+            val field: Field = try {
+                vmRuntimeClass.getDeclaredField(fieldName)
+            } catch (missing: NoSuchFieldException) {
+                continue
+            }
             field.isAccessible = true
             when (field.type) {
                 Int::class.javaPrimitiveType -> field.setInt(runtime, -1)
@@ -91,4 +96,25 @@ internal object HiddenApi {
             found.isAccessible = true
             found.invoke(target, *args)
         }.getOrNull()
+
+    /**
+     * Set a field that may be hidden, without surfacing reflection errors.
+     * Searches the whole class hierarchy because hidden fields are frequently
+     * declared on a superclass. Returns true when the value was written.
+     */
+    fun setFieldQuietly(target: Any, name: String, value: Any?): Boolean {
+        var type: Class<*>? = target.javaClass
+        while (type != null) {
+            val field: Field? = runCatching { type.getDeclaredField(name) }.getOrNull()
+            if (field != null) {
+                return runCatching {
+                    field.isAccessible = true
+                    field.set(target, value)
+                    true
+                }.getOrDefault(false)
+            }
+            type = type.superclass
+        }
+        return false
+    }
 }

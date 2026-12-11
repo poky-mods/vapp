@@ -47,26 +47,24 @@ class AppsFragment : Fragment() {
      */
     private fun onAppTap(item: AppInfo) {
         val context = context ?: return
-        toast("${item.label}…")
 
         thread {
+            // Reuse the existing slot, or make one on the first tap.
             val slot = VAppCore.users(item.packageName).firstOrNull()
                 ?: VAppCore.clonePackage(item.packageName)
+
+            val launched = slot != null && VAppCore.launchClone(item.packageName, slot)
 
             activity?.runOnUiThread {
                 val message = when {
                     slot == null -> getString(R.string.install_failed, item.label)
-                    else -> getString(R.string.cloned_as, item.label, slot)
+                    launched -> getString(R.string.cloned_as, item.label, slot)
+                    else -> getString(R.string.launch_failed, item.label)
                 }
                 Toast.makeText(context.applicationContext, message, Toast.LENGTH_SHORT).show()
                 loadApps()
             }
         }
-    }
-
-    private fun toast(message: String) {
-        val context = context ?: return
-        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
     }
 
     private fun loadApps() {

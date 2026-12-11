@@ -15,6 +15,16 @@ import android.content.Intent
  * gives the engine a single interception point for all four component kinds.
  * When the creating thread carries a guest identity (see [VClient]) the class is
  * resolved against that guest's class loader instead of the host's.
+ *
+ * Only the *public* `instantiate*` methods are overridden on purpose. The
+ * `instantiate*Compat` variants are `@hide`, so they are absent from the
+ * compile-time SDK; the framework's own `Compat` methods delegate to these
+ * public ones, which makes them the supported interception point anyway.
+ *
+ * `androidx.core` also ships an app component factory (its manifest declares
+ * one), which is replaced by this class through `tools:replace` in the app
+ * manifest. Its `CompatWrapped` post-processing is not reproduced here; none of
+ * the AndroidX artefacts in this project rely on it.
  */
 class HackAppComponentFactory : AppComponentFactory() {
 
@@ -26,8 +36,7 @@ class HackAppComponentFactory : AppComponentFactory() {
         return super.instantiateApplication(cl, className)
     }
 
-    @Suppress("NewApi")
-    override fun instantiateActivityCompat(
+    override fun instantiateActivity(
         cl: ClassLoader,
         className: String,
         intent: Intent?,
@@ -36,11 +45,10 @@ class HackAppComponentFactory : AppComponentFactory() {
         if (loader != null) {
             return loader.loadClass(className).getDeclaredConstructor().newInstance() as Activity
         }
-        return super.instantiateActivityCompat(cl, className, intent)
+        return super.instantiateActivity(cl, className, intent)
     }
 
-    @Suppress("NewApi")
-    override fun instantiateServiceCompat(
+    override fun instantiateService(
         cl: ClassLoader,
         className: String,
         intent: Intent?,
@@ -49,11 +57,10 @@ class HackAppComponentFactory : AppComponentFactory() {
         if (loader != null) {
             return loader.loadClass(className).getDeclaredConstructor().newInstance() as Service
         }
-        return super.instantiateServiceCompat(cl, className, intent)
+        return super.instantiateService(cl, className, intent)
     }
 
-    @Suppress("NewApi")
-    override fun instantiateReceiverCompat(
+    override fun instantiateReceiver(
         cl: ClassLoader,
         className: String,
         intent: Intent?,
@@ -62,16 +69,15 @@ class HackAppComponentFactory : AppComponentFactory() {
         if (loader != null) {
             return loader.loadClass(className).getDeclaredConstructor().newInstance() as BroadcastReceiver
         }
-        return super.instantiateReceiverCompat(cl, className, intent)
+        return super.instantiateReceiver(cl, className, intent)
     }
 
-    @Suppress("NewApi")
-    override fun instantiateProviderCompat(cl: ClassLoader, className: String): ContentProvider {
+    override fun instantiateProvider(cl: ClassLoader, className: String): ContentProvider {
         val loader = guestLoader()
         if (loader != null) {
             return loader.loadClass(className).getDeclaredConstructor().newInstance() as ContentProvider
         }
-        return super.instantiateProviderCompat(cl, className)
+        return super.instantiateProvider(cl, className)
     }
 
     private fun guestLoader(): ClassLoader? {

@@ -6,7 +6,11 @@ import org.junit.Test
 
 class GuestPackageTest {
 
-    private fun guest(packageName: String, userId: Int) = GuestPackage(
+    private fun guest(
+        packageName: String,
+        userId: Int,
+        splits: List<String> = emptyList(),
+    ) = GuestPackage(
         packageName = packageName,
         userId = userId,
         versionCode = 1L,
@@ -18,6 +22,7 @@ class GuestPackageTest {
         targetSdk = 30,
         minSdk = 21,
         launchActivity = "$packageName.MainActivity",
+        splitDirs = splits,
     )
 
     @Test
@@ -38,5 +43,26 @@ class GuestPackageTest {
     @Test
     fun copyIdentityIsTheSameSlot() {
         assertEquals(guest("com.example", 2).key, guest("com.example", 2).key)
+    }
+
+    @Test
+    fun dexPathIsTheBaseApkWhenThereAreNoSplits() {
+        val single = guest("com.example", 0)
+        assertEquals(single.sourceDir, single.dexPath)
+    }
+
+    @Test
+    fun dexPathPutsTheBaseApkFirstAndAppendsSplits() {
+        val splits = listOf(
+            "/data/vapp/app/com.example/split_0.apk",
+            "/data/vapp/app/com.example/split_1.apk",
+        )
+        val split = guest("com.example", 0, splits)
+
+        val parts = split.dexPath.split(java.io.File.pathSeparator)
+        assertEquals(3, parts.size)
+        // The base APK must come first: the loader searches in order.
+        assertEquals(split.sourceDir, parts.first())
+        assertEquals(splits, parts.drop(1))
     }
 }

@@ -260,7 +260,7 @@ except FileNotFoundError:
 
 # --- Engine: guest process pool must match the engine constant ------------
 vapp_manifest = open("vapp/src/main/AndroidManifest.xml", encoding="utf-8").read()
-stub_processes = sorted(set(re.findall(r'android:process="(:p\d+)"', vapp_manifest)))
+stub_processes = sorted(set(re.findall(r'android:process="(:vp\d+)"', vapp_manifest)))
 engine_kt = open("vapp/src/main/java/com/vapp/core/engine/Engine.kt", encoding="utf-8").read()
 pool_constant = re.search(r"PROCESS_POOL_SIZE\s*=\s*(\d+)", engine_kt)
 if not pool_constant:
@@ -271,12 +271,43 @@ elif len(stub_processes) != int(pool_constant.group(1)):
         f"engine expects {pool_constant.group(1)}"
     )
 
-# Stub activities are declared together in StubActivity.kt, so verify the file
-# declares every class the manifest names (a single-file check, not per class).
-stub_source = open("vapp/src/main/java/com/vapp/core/engine/StubActivity.kt", encoding="utf-8").read()
-for stub in re.findall(r'android:name="\.engine\.(\w+)"', vapp_manifest):
+# Stub components live together in StubActivities.kt. Every class the manifest
+# names must be declared there, and every pool slot must declare every launch
+# variant, otherwise a guest with that launch mode silently gets the wrong stub.
+stub_source = open(
+    "vapp/src/main/java/com/vapp/core/engine/StubActivities.kt", encoding="utf-8"
+).read()
+manifest_stubs = re.findall(r'android:name="\.engine\.(StubActivityP\w+)"', vapp_manifest)
+for stub in manifest_stubs:
     if f"class {stub}" not in stub_source:
-        errors.append(f"StubActivity.kt does not declare {stub}")
+        errors.append(f"StubActivities.kt does not declare {stub}")
+
+STUB_VARIANTS = ["", "SingleTop", "SingleTask", "Portrait", "Landscape"]
+pool_size = int(pool_constant.group(1)) if pool_constant else 0
+for slot in range(pool_size):
+    for variant in STUB_VARIANTS:
+        name = f"StubActivityP{slot}{variant}"
+        if name not in manifest_stubs:
+            errors.append(f"manifest is missing stub component {name}")
+
+# The engine must never resurrect the hand-rolled Activity.attach approach: the
+# framework launches guest activities itself once a LoadedApk is registered.
+obsolete_bridge = "vapp/src/main/java/com/vapp/core/engine/GuestActivityBridge.kt"
+if os.path.exists(obsolete_bridge):
+    errors.append("obsolete GuestActivityBridge.kt is back (superseded by LoadedApkBuilder)")
+for path in glob.glob("vapp/src/main/java/com/vapp/core/**/*.kt", recursive=True):
+    if re.search(r'"attach"', open(path, encoding="utf-8").read()):
+        errors.append(f"removed Activity.attach hack still present: {path}")
+
+# The policy objects are the JVM-testable part of the launch path. They must not
+# import Android, or the unit tests stop needing only a plain JVM.
+for path in sorted(glob.glob("vapp/src/main/java/com/vapp/core/policy/*.kt")):
+    if re.search(r"^import android\.", open(path, encoding="utf-8").read(), re.M):
+        errors.append(f"policy file must stay JVM-pure (no android imports): {path}")
+for policy in ("LaunchPolicy", "RenderWatchdogPolicy", "UidMismatchPolicy"):
+    test = f"vapp/src/test/java/com/vapp/core/policy/{policy}Test.kt"
+    if not os.path.isfile(test):
+        errors.append(f"missing JVM test for policy: {test}")
 
 # --- Engine: appComponentFactory must be wired to a real class -----------
 factory = re.search(r'android:appComponentFactory="([\w.]+)"', manifest)

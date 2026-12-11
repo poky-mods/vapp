@@ -2,10 +2,11 @@ VApp
 ====
 
 This project re-implements, from scratch, an Android app-cloner / virtualization
-container. Its UI *design* (app grid, installer screen, toolbar, colour tokens)
-is inspired by the NewBlackbox project; the implementation is independent.
+container. It studies two external references; neither is built, vendored or
+linked into VApp.
 
-Reference studied (not built, not vendored, not committed):
+1. NewBlackbox — UI *design* only
+--------------------------------
 
     ALEX5402/NewBlackbox
     Copyright the NewBlackbox contributors
@@ -13,14 +14,55 @@ Reference studied (not built, not vendored, not committed):
     https://github.com/ALEX5402/NewBlackbox
 
 Scope of reuse — design only:
+
   * Screen layout and visual design of the app grid and the installer list.
   * Colour tokens and toolbar styling.
 
 Explicitly NOT reused:
-  * No source code from the reference's `Bcore` module (the virtualization
+
+  * No source code from the reference's `Bcore` module (its virtualization
     engine). VApp's engine in `:vapp` is an independent implementation.
   * No vendored third-party AARs. Widgets such as the corner label, the pager
-    dots indicator and the search field are re-implemented with AndroidX and
-    small custom views under `app/src/main/java/com/vapp/app/widget/`.
+    dots indicator and the search field are implemented with AndroidX and small
+    custom views under `app/src/main/java/com/vapp/app/widget/`.
+
+2. Paradox VM — engine architecture
+-----------------------------------
+
+    Paradox VM ("paradox-vm-main"), archive: uploads/paradox-vm-main-1.zip
+    Copyright (C) 2026 Paradox VM Contributors
+    Licensed under the Apache License, Version 2.0 (LICENSE file in the archive)
+
+Scope of reuse — architecture and technique, re-expressed as new code:
+
+  * Guest bootstrap through a real `LoadedApk`
+    (`ActivityThread.getPackageInfoNoCheck`), including which `LoadedApk` fields
+    must be redirected at the guest APK and in what order.
+  * Replacing `ActivityThread.mBoundApplication` / `Process.setArgV0` so the
+    process reports the guest's package and process name.
+  * Launching through a stub component that carries the target intent and
+    `ActivityInfo` as extras, then rewriting the pending launch record in the
+    `ActivityThread.mH` callback (`LaunchActivityItem`, `NewIntentItem`,
+    `ActivityResultItem`), including re-wrapping `NewIntentItem` as
+    `ReferrerIntent`.
+  * An `Instrumentation` subclass that resolves guest classes from the guest
+    loader and fixes `mApplication`, task description and orientation.
+  * The stub pool dimensioning: one process slot per clone, one stub class per
+    slot per launch variant.
+  * The render watchdog's three-state reading (rendered / splash / stalled),
+    which avoids diagnosing a legitimate splash as a blank screen.
+  * Per-slot external-storage redirection.
+
+Explicitly NOT taken:
+
+  * The ptrace/VM engine and every native component (`paradox_vmd`,
+    `paradox_loader`, `paradox_vbinderd`, `paradox_servicemgr`,
+    `paradox_system_server`, `paradox_guest_fb`, `paradox_fbbridge`, the
+    `guest-art` runtime). VApp does not ship C/C++ engine code or an NDK build.
+  * The microG / GMS / Play Games brokerage, credential-manager interception and
+    the companion-package loader.
+  * The Jetpack Compose UI. VApp keeps its View-based grid.
+  * No file from the archive is copied into `:vapp`. The archive is unpacked to
+    the gitignored `.ref/pvm/` and read.
 
 Apache License 2.0: https://www.apache.org/licenses/LICENSE-2.0

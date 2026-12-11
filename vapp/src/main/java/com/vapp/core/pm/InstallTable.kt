@@ -35,7 +35,8 @@ internal object InstallTable {
         return result
     }
 
-    fun save(context: Context, packages: Map<String, GuestPackage>) {
+    /** Persist [packages]; true when the table reached disk. */
+    fun save(context: Context, packages: Map<String, GuestPackage>): Boolean {
         val file = tableFile(context)
         file.parentFile?.mkdirs()
 
@@ -43,16 +44,18 @@ internal object InstallTable {
         packages.values.sortedBy { it.key }.forEach { array.put(toJson(it)) }
 
         val temp = File(file.parentFile, "$FILE_NAME.tmp")
-        try {
+        return try {
             temp.writeText(array.toString())
             if (!temp.renameTo(file)) {
                 // Rename can fail across some filesystems; fall back to a copy.
                 file.writeText(array.toString())
                 temp.delete()
             }
+            true
         } catch (t: Throwable) {
             Log.e(TAG, "failed to persist install table", t)
             temp.delete()
+            false
         }
     }
 
@@ -70,6 +73,8 @@ internal object InstallTable {
         put("targetSdk", guest.targetSdk)
         put("minSdk", guest.minSdk)
         put("launchActivity", guest.launchActivity ?: JSONObject.NULL)
+        put("applicationClass", guest.applicationClass ?: JSONObject.NULL)
+        put("splitDirs", JSONArray(guest.splitDirs))
     }
 
     private fun fromJson(json: JSONObject): GuestPackage = GuestPackage(
@@ -84,5 +89,10 @@ internal object InstallTable {
         targetSdk = json.optInt("targetSdk"),
         minSdk = json.optInt("minSdk"),
         launchActivity = json.optString("launchActivity").takeIf { it.isNotEmpty() && it != "null" },
+        // Absent in tables written before Stage 7; the guest then uses the default.
+        applicationClass = json.optString("applicationClass").takeIf { it.isNotEmpty() && it != "null" },
+        splitDirs = json.optJSONArray("splitDirs")?.let { array ->
+            (0 until array.length()).mapNotNull { array.optString(it).takeIf(String::isNotEmpty) }
+        } ?: emptyList(),
     )
 }

@@ -1,7 +1,9 @@
-# Reference: NewBlackbox
+# References
 
-Ground-level study of an app-virtualization container. **Read-only reference — never
-built, never committed, never linked into VApp.**
+Two external references, both read-only. **Never built, never committed, never
+linked into VApp.** `.ref/` is gitignored.
+
+## 1. NewBlackbox — UI design
 
 | | |
 |---|---|
@@ -10,44 +12,71 @@ built, never committed, never linked into VApp.**
 | Commit date | 2026-07-19 |
 | Licence | Apache-2.0 |
 
-## Getting the reference locally
-
 ```sh
 git clone https://github.com/ALEX5402/NewBlackbox .ref/NewBlackbox
 git -C .ref/NewBlackbox checkout 89b59836c66f173756a4ae258cf379a957649820
 ```
 
-`.ref/` is gitignored. Nothing outside `.ref/` may `import top.niunaijun.*`.
-
-## What we take
+### What we take
 
 | Area | Decision |
 |---|---|
-| `app/src/main/res/**` | Copied **byte-for-byte** — the UI must be pixel-identical. |
-| `app/libs/*.aar` | Copied **byte-identical** (StateView 3.0.6, catloading, floatingview). |
-| `:app` view layer (50 Kotlin files, ~4.4k LOC) | Ported via `tools/port_ui.py`; only `package`/`import` lines change. |
-| `app/src/main/res/values/themes.xml` | Verbatim (`Theme.BlackBox`, `WelcomeTheme`, `ToolBarColorStyle`). |
+| App grid / installer screen | **Design only** — layout and colour tokens re-implemented in `app/src/main/res`. |
+| Widgets (corner badge, pager dots, search) | Re-implemented as our own views in `app/src/main/java/com/vapp/app/widget/`. |
+| Third-party widgets/AARs | **Not taken.** `tools/check_project.py` fails if one reappears. |
 
-## What we do NOT take
+### What we do NOT take
 
-`Bcore/` — ~501 Java files, AIDL definitions under `src/main/aidl/android/**`, and the
-native hooking layer (`src/main/cpp/Dobby`, `JniHook`, `xdl`). VApp's engine
-(`com.vapp.core`) is implemented independently.
+`Bcore/` — the reference's virtualization engine (~500 Java files plus its AIDL
+and native hooking layer). VApp's engine (`com.vapp.core`) is independent.
 
-Explicitly excluded third-party pieces seen in the reference:
+## 2. Paradox VM — engine architecture
 
-- `me.weishu:free_reflection` — replaced by our own hidden-API exemption
-  (`com.vapp.core.util.HiddenApiBypass`).
-- `com.gitee.cbfg5210:RVAdapter` — replaced by a small in-house RecyclerView adapter base.
-- `com.github.nukc.stateview:kotlin` — the prebuilt AAR is vendored instead.
+| | |
+|---|---|
+| Source | `uploads/paradox-vm-main-1.zip` (project archive) |
+| Unpacked to | `.ref/pvm/paradox-vm-main` (gitignored) |
+| Licence | Apache-2.0 (`LICENSE` in the archive) |
+| Relevant module | `app/src/main/java/com/paradox/vm/vspace/` (~16.8k LOC) |
+
+The archive contains two engines. Only the in-process container (`vspace/`) is
+relevant to VApp; the ptrace/VM engine (`engine/`, `native/`, `guest-art`) is a
+different product and is not used at all.
+
+### What we take — architecture, re-expressed as our own code
+
+| Technique | Where it landed in VApp |
+|---|---|
+| Real `LoadedApk` via `ActivityThread.getPackageInfoNoCheck` | `engine/LoadedApkBuilder.kt` |
+| `mBoundApplication` + `Process.setArgV0` identity patch | `engine/BoundApplicationPatch.kt` |
+| Stub intent carrying target intent + `ActivityInfo` | `ams/StubIntentFactory.kt` |
+| `mH` callback rewriting `LaunchActivityItem` / `NewIntentItem` / `ActivityResultItem` | `engine/ActivityThreadHook.kt` |
+| `Instrumentation` subclass for guest instantiation and lifecycle fix-ups | `engine/VInstrumentation.kt` |
+| Stub pool: process slot × launch variant | `engine/StubActivities.kt`, `policy/LaunchPolicy.kt` |
+| Three-state render watchdog (rendered / splash / stalled) | `policy/RenderWatchdogPolicy.kt` |
+| Per-slot external storage redirection | `policy/StoragePathPolicy.kt`, `engine/StorageIsolation.kt` |
+| Recoverable uid/package-mismatch classification | `policy/UidMismatchPolicy.kt` |
+
+### What we do NOT take
+
+- Every native component (`paradox_vmd`, `paradox_loader`, `paradox_vbinderd`,
+  `paradox_servicemgr`, `paradox_system_server`, `paradox_guest_fb`,
+  `paradox_fbbridge`, `guest-art`). No NDK, no C/C++ engine code.
+- microG / GMS / Play Games brokerage, credential-manager interception, the
+  companion-package loader.
+- The Jetpack Compose UI.
+- No archive file is copied into `:vapp`; the techniques above are rewritten
+  against VApp's own module layout.
 
 ## Architecture notes worth remembering
 
-- Guest processes are declared as a pool `:p0 … :pN` in the **library** manifest; the host
-  process stays clean. Each guest runs `:p<slot>`.
-- Stub components (`ProxyActivity`, `TransparentProxyActivity`, `ProxyService`,
-  `ProxyContentProvider`, `ProxyBroadcastReceiver`, `ProxyPendingActivity`,
-  `ProxyJobService`, `ProxyVpnService`) are declared in the library manifest and reused by
-  every guest through a slot table.
-- The reference sets `targetSdkVersion 28` for the **application**. We keep the host at 35
-  and reproduce the behaviours it needs explicitly — see `docs/ARCHITECTURE.md`.
+- Guest processes are declared as a pool `:vp0 … :vpN` in the **library** manifest;
+  the host process stays clean.
+- Every stub class is `BaseStubActivity` plus a variant suffix, so a guest
+  activity's launch mode and orientation can be expressed by the *class chosen*,
+  not by a runtime flag.
+- A stub is a carrier, not the UI: on a cold process it boots the guest and
+  re-launches itself once; the second launch is rewritten to the guest activity
+  before the framework acts on it.
+- `targetSdkVersion 28` for the **library**, 35 for the host: image and
+  orientation behaviour of older guests depends on it.

@@ -2,27 +2,34 @@ package com.vapp.core.engine
 
 import android.app.Activity
 import android.content.Context
-import android.os.Bundle
 import android.util.Log
+import com.vapp.core.ams.ActivitySlot
+import com.vapp.core.pm.VPackageManagerService
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Engine bootstrap and process model.
  *
  * Install order matters and is enforced here:
- *  1. hidden-API exemption  — without it every later reflection call fails;
- *  2. main-process marker   — so guests can tell host from container;
- *  3. binder service layer  — the package/activity manager hooks register here.
+ *  1. hidden-API exemption — without it every later reflection call fails;
+ *  2. `ActivityThread` launch hook — so a stub launch can be rewritten to the
+ *     guest activity before the framework acts on it;
+ *  3. binder services — package and activity manager proxies;
+ *  4. instrumentation — the last one, because it reads the state the others set.
  *
- * The guest process pool (`:p0` … `:p7`) is declared in the library manifest;
- * each slot runs one clone at a time and uses its own `StubActivity` class.
+ * Each step is independent: a framework internal that moved must degrade one
+ * capability, not take the engine down.
+ *
+ * The guest process pool (`:vp0` … `:vp3`) and its stub components are declared
+ * in the library manifest; `tools/check_project.py` keeps that list and
+ * [PROCESS_POOL_SIZE] in step.
  */
 internal object Engine {
 
     private const val TAG = "VApp.Engine"
 
     /** How many guest process slots the manifest declares. */
-    const val PROCESS_POOL_SIZE = 8
+    const val PROCESS_POOL_SIZE = 4
 
     private val bootstrapped = AtomicBoolean(false)
 
@@ -32,6 +39,14 @@ internal object Engine {
 
     @Volatile
     var servicesRegistered: Boolean = false
+        private set
+
+    @Volatile
+    var instrumentationInstalled: Boolean = false
+        private set
+
+    @Volatile
+    var storageIsolated: Boolean = false
         private set
 
     @Volatile
@@ -53,39 +68,49 @@ internal object Engine {
         }
 
         servicesRegistered = installBinderServices(context)
+        instrumentationInstalled = VInstrumentation.install(context)
+        storageIsolated = StorageIsolation.install(context)
+
         Log.i(
             TAG,
-            "engine installed (hiddenApi=$hiddenApiAvailable, services=$servicesRegistered, pool=$PROCESS_POOL_SIZE)",
+            "engine installed (hiddenApi=$hiddenApiAvailable, services=$servicesRegistered, " +
+                "instrumentation=$instrumentationInstalled, storage=$storageIsolated, " +
+                "pool=$PROCESS_POOL_SIZE)",
         )
         return hiddenApiAvailable
     }
 
-    /**
-     * Hook the framework binder services the engine owns.
-     *
-     * Each service is installed independently: one failing (usually because a
-     * framework internal moved) must not take the rest of the engine down.
-     */
     private fun installBinderServices(context: Context): Boolean {
-        val serviceManager = runCatching { Class.forName("android.os.ServiceManager") }.isSuccess
+        // The launch hook must be in place before any stub can be started: it is
+        // what turns a stub launch into the guest activity.
+        val activityThread = ActivityThreadHook.install(context)
         val packageManager = PackageManagerHook.install(context)
-        Log.i(TAG, "binder services: serviceManager=$serviceManager packageManager=$packageManager")
-        return serviceManager || packageManager
+        val activityManager = ActivityManagerHook.install(context)
+
+        Log.i(
+            TAG,
+            "hooks: activityThread=$activityThread packageManager=$packageManager " +
+                "activityManager=$activityManager",
+        )
+        return activityThread || packageManager || activityManager
     }
 
-    // --- stub component callbacks -----------------------------------------
+    // --- slot callbacks ----------------------------------------------------
 
-    /** A stub activity was created: resolve which guest it is standing in for. */
-    fun onStubActivityCreate(activity: Activity, savedInstanceState: Bundle?) {
-        if (savedInstanceState != null) return
-        Log.d(TAG, "stub ${activity.javaClass.simpleName} created")
+    /**
+     * Boot the guest environment reserved for [slot].
+     *
+     * Called from the stub on the main thread; `LoadedApkBuilder` requires that.
+     * A null result means the guest cannot run in this slot at all, and the stub
+     * reports it rather than showing an empty window.
+     */
+    fun runtimeForSlot(slot: ActivitySlot): GuestRuntime? {
+        val host = hostContext ?: return null
+        val guest = VPackageManagerService.find(host, slot.packageName, slot.userId) ?: return null
+        return GuestRuntimes.getOrCreate(host, guest)
     }
 
     fun onStubActivityResume(activity: Activity) {
-        Log.d(TAG, "stub ${activity.javaClass.simpleName} resumed")
-    }
-
-    fun onStubActivityDestroy(activity: Activity) {
-        Log.d(TAG, "stub ${activity.javaClass.simpleName} destroyed")
+        Log.d(TAG, "${activity.javaClass.simpleName} resumed")
     }
 }

@@ -4,7 +4,7 @@ import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
 import android.graphics.drawable.Drawable
-import android.os.Build
+import com.vapp.core.engine.HiddenApi
 
 /**
  * Builds framework metadata for a guest slot out of its sandboxed APK.
@@ -60,6 +60,17 @@ internal object GuestResolver {
         app.dataDir = guest.dataDir
         app.nativeLibraryDir = guest.nativeLibraryDir
 
+        // Splits must be visible to the framework too, not only to the loader:
+        // resource lookups that live in a config split resolve through these.
+        if (guest.splitDirs.isEmpty()) {
+            app.splitSourceDirs = null
+            app.splitPublicSourceDirs = null
+        } else {
+            val splits = guest.splitDirs.toTypedArray()
+            app.splitSourceDirs = splits
+            app.splitPublicSourceDirs = splits
+        }
+
         // The guest must see its own targetSdk, not the container's 28 —
         // this is what keeps behaviour switches correct inside the sandbox.
         if (guest.targetSdk > 0) app.targetSdkVersion = guest.targetSdk
@@ -69,10 +80,12 @@ internal object GuestResolver {
         @Suppress("DEPRECATION")
         run { app.uid = android.os.Process.myUid() }
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            app.credentialProtectedDataDir = guest.dataDir
-            app.deviceProtectedDataDir = guest.dataDir
-        }
+        // Both protected-storage roots are hidden fields (API 29+), so they are
+        // written reflectively: whichever storage the guest process runs on, its
+        // paths must stay inside the slot's sandbox. Absent on older platforms,
+        // where [HiddenApi.setFieldQuietly] is simply a no-op.
+        HiddenApi.setFieldQuietly(app, "credentialProtectedDataDir", guest.dataDir)
+        HiddenApi.setFieldQuietly(app, "deviceProtectedDataDir", guest.dataDir)
     }
 
     fun invalidate() {

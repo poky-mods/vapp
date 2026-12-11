@@ -5,10 +5,10 @@ import java.util.concurrent.ConcurrentHashMap
 /**
  * Registry of guest class loaders, keyed by clone identity.
  *
- * Stage 4 only provides the registry and the lookup path used by
- * [HackAppComponentFactory]. Building the real loader (dex expansion of the
- * guest APK) lands with the guest environment work; until then lookups return
- * null and components fall back to the host loader.
+ * `GuestRuntimes` registers a slot's loader when it boots the guest, and
+ * [HackAppComponentFactory] consults this registry so a component instantiated
+ * on a guest thread is resolved from the guest APK rather than the host.
+ * Lookups return null for slots that have not booted yet.
  */
 internal object GuestClassLoader {
 

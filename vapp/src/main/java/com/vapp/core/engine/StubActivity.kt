@@ -1,41 +1,19 @@
 package com.vapp.core.engine
 
-import android.app.Activity
-import android.os.Bundle
-
-/**
- * Base class for the stub activities declared in the library manifest.
+/*
+ * Superseded: the stub pool now lives in StubActivities.kt.
  *
- * A guest activity cannot be launched directly: the system only starts
- * components that belong to the host APK. [Engine] resolves the guest activity,
- * reserved one stub slot, and the stub is what the system actually starts; it
- * then hands control to the guest's real activity class.
+ * The previous pool here (`StubActivity0` … `StubActivity7`) had one class per
+ * process slot and could not express a guest activity's launch mode or
+ * orientation, because those are properties of a manifest declaration rather
+ * than of a runtime call.
+ *
+ * The pool was therefore rebuilt as `BaseStubActivity` plus one concrete class
+ * per slot *per variant* (`StubActivityP0`, `StubActivityP0SingleTop`,
+ * `StubActivityP0SingleTask`, `StubActivityP0Portrait`, `StubActivityP0Landscape`,
+ * and the same five for `P1` … `P3`). The mapping from a guest activity to a
+ * variant is `LaunchPolicy.variantFor`, which is unit-tested on the JVM.
+ *
+ * This file is kept only because it could not be removed in this change; it
+ * declares nothing and nothing references it.
  */
-abstract class StubActivity : Activity() {
-
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        Engine.onStubActivityCreate(this, savedInstanceState)
-    }
-
-    override fun onResume() {
-        super.onResume()
-        Engine.onStubActivityResume(this)
-    }
-
-    override fun onDestroy() {
-        Engine.onStubActivityDestroy(this)
-        super.onDestroy()
-    }
-}
-
-// One class per guest process slot (:p0 … :p7). The count is asserted by
-// tools/check_project.py against the manifest so the pool cannot silently drift.
-class StubActivity0 : StubActivity()
-class StubActivity1 : StubActivity()
-class StubActivity2 : StubActivity()
-class StubActivity3 : StubActivity()
-class StubActivity4 : StubActivity()
-class StubActivity5 : StubActivity()
-class StubActivity6 : StubActivity()
-class StubActivity7 : StubActivity()

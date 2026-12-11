@@ -3,8 +3,10 @@ package com.vapp.core
 import android.content.Context
 import android.content.Intent
 import android.util.Log
+import com.vapp.core.ams.VActivityManagerService
 import com.vapp.core.bean.AppInfo
 import com.vapp.core.engine.Engine
+import com.vapp.core.engine.GuestRuntimes
 import com.vapp.core.pm.GuestPackage
 import com.vapp.core.pm.GuestResolver
 import com.vapp.core.pm.VPackageManagerService
@@ -12,10 +14,12 @@ import com.vapp.core.pm.VPackageManagerService
 /**
  * Public entry point of the cloner core.
  *
- * Stage 5 status: install / uninstall / slot bookkeeping are real and persist
- * under `<files>/vapp`. Launching a guest still needs the ActivityManager stage,
- * so [launchApk] keeps delegating to the host until then — the API does not
- * change, which is what keeps the UI stable as the engine fills in.
+ * Implemented: install / uninstall / slot bookkeeping (persisted under
+ * `<files>/vapp`), guest boot (class loader, resources, `Application`) and
+ * launch through a stub activity. Still missing: attaching a guest `Activity`
+ * to the framework's `ActivityThread` record, which is what would put the
+ * guest's own UI on screen. The API does not change as that fills in, which is
+ * what keeps the shell stable.
  */
 object VAppCore {
 
@@ -99,11 +103,11 @@ object VAppCore {
      * Install an APK from disk into [userId]. The guest file is never modified:
      * it is copied into the container and recorded in the install table.
      *
-     * Split-APK apps are not supported yet — only the base APK is taken.
+     * Pass [splits] for apps distributed as a split APK set.
      */
-    fun installApk(apkPath: String, userId: Int = 0): Boolean {
+    fun installApk(apkPath: String, userId: Int = 0, splits: List<String> = emptyList()): Boolean {
         val context = appContext ?: return false
-        return VPackageManagerService.install(context, apkPath, userId) != null
+        return VPackageManagerService.install(context, apkPath, userId, splits) != null
     }
 
     /**
@@ -115,23 +119,31 @@ object VAppCore {
      */
     fun clonePackage(packageName: String, userId: Int? = null): Int? {
         val context = appContext ?: return null
-        val source = runCatching {
-            context.packageManager.getApplicationInfo(packageName, 0).sourceDir
+        val info = runCatching {
+            context.packageManager.getApplicationInfo(packageName, 0)
         }.getOrNull()
 
-        if (source == null) {
-            Log.w(TAG, "no sourceDir for $packageName")
+        if (info == null) {
+            Log.w(TAG, "cannot read application info for $packageName")
             return null
         }
 
+        // Apps installed from Play ship most of their code in splits; cloning
+        // only the base APK would produce a clone that dies on first launch.
+        val splits = info.splitSourceDirs?.toList().orEmpty()
+
         val slot = userId ?: VPackageManagerService.nextFreeSlot(context, packageName)
-        return VPackageManagerService.install(context, source, slot)?.userId
+        return VPackageManagerService.install(context, info.sourceDir, slot, splits)?.userId
     }
 
     /** Remove one clone slot. Returns false when the slot did not exist. */
     fun uninstallPackageAsUser(packageName: String, userId: Int): Boolean {
         val context = appContext ?: return false
-        return VPackageManagerService.uninstall(context, packageName, userId)
+        val guest = VPackageManagerService.find(context, packageName, userId)
+        val removed = VPackageManagerService.uninstall(context, packageName, userId)
+        // Drop the loader/resources/Application of the slot we just deleted.
+        if (removed && guest != null) GuestRuntimes.release(guest)
+        return removed
     }
 
     /** Every slot allocated for [packageName]. */
@@ -149,23 +161,44 @@ object VAppCore {
     // --- launching ---------------------------------------------------------
 
     /**
-     * Launch a clone.
+     * Launch an app: a clone when one exists, otherwise the host app itself.
      *
-     * Until the ActivityManager stage lands this keeps the host path (the grid
-     * stays usable); a guest target is refused rather than silently started
-     * outside the sandbox.
+     * A clone is started through a stub activity (the system will not start a
+     * guest component directly); the stub resolves the guest and attaches its
+     * identity. Host apps keep the ordinary launch path.
      */
     fun launchApk(intent: Intent): Boolean {
         val context = appContext ?: return false
         val target = intent.component?.packageName ?: intent.`package`
-        if (target != null && VPackageManagerService.users(context, target).isNotEmpty()) {
-            Log.i(TAG, "guest launch of $target needs the ActivityManager stage")
-            return false
+
+        if (target != null) {
+            val userId = VPackageManagerService.users(context, target).firstOrNull()
+            if (userId != null) {
+                return VActivityManagerService.launch(context, target, userId, intent)
+            }
         }
+
         return runCatching {
             context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             true
         }.getOrDefault(false)
+    }
+
+    /** Start clone [userId] of [packageName], or false when it is not installed. */
+    fun launchClone(packageName: String, userId: Int = 0): Boolean {
+        val context = appContext ?: return false
+        return VActivityManagerService.launch(context, packageName, userId)
+    }
+
+    /**
+     * Diagnostics for one clone slot: whether the framework built its
+     * `LoadedApk` (and therefore whether its activities are launched by the
+     * system) or the engine is on the degraded path.
+     */
+    fun describeRuntime(packageName: String, userId: Int = 0): String? {
+        val context = appContext ?: return null
+        val guest = VPackageManagerService.find(context, packageName, userId) ?: return null
+        return GuestRuntimes.get(guest)?.describe()
     }
 
     /** Resolve an app's launch intent through the host. */

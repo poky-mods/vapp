@@ -31,8 +31,16 @@ internal object VPackageManagerService {
         return loaded
     }
 
-    /** Install [apkPath] into [userId]. Idempotent for an already-used slot. */
-    fun install(context: Context, apkPath: String, userId: Int = 0): GuestPackage? {
+    /**
+     * Install [apkPath] into [userId], together with [splits] when the app is
+     * distributed as a split APK set. Idempotent for an already-used slot.
+     */
+    fun install(
+        context: Context,
+        apkPath: String,
+        userId: Int = 0,
+        splits: List<String> = emptyList(),
+    ): GuestPackage? {
         val source = File(apkPath)
         if (!source.isFile) {
             Log.w(TAG, "install source missing: $apkPath")
@@ -60,6 +68,10 @@ internal object VPackageManagerService {
             val dataDir = VPaths.dataDir(context, userId, parsed.packageName).apply { mkdirs() }
             val nativeDir = VPaths.nativeDir(context, userId, parsed.packageName).apply { mkdirs() }
 
+            // Splits carry code and resources for Play-distributed apps; without
+            // them the guest starts and immediately throws NoClassDefFoundError.
+            val splitDirs = copySplits(context, parsed.packageName, splits)
+
             // A truncated copy must fail here, not at launch time.
             if (ApkArchive.parse(context, apk.absolutePath) == null) {
                 Log.e(TAG, "copied apk is unreadable, aborting install")
@@ -80,6 +92,8 @@ internal object VPackageManagerService {
                 targetSdk = parsed.targetSdk,
                 minSdk = parsed.minSdk,
                 launchActivity = parsed.launchActivity,
+                applicationClass = parsed.applicationClass,
+                splitDirs = splitDirs,
             )
 
             current[key] = guest
@@ -148,6 +162,37 @@ internal object VPackageManagerService {
         val ok = InstallTable.save(context, emptyMap())
         VPaths.root(context).deleteRecursively()
         ok
+    }
+
+    /**
+     * Copy the split APKs next to the base APK. A split that cannot be read is
+     * skipped rather than failing the whole install: a clone with a missing
+     * optional split still launches, while one with a missing base does not.
+     */
+    private fun copySplits(context: Context, packageName: String, splits: List<String>): List<String> {
+        if (splits.isEmpty()) return emptyList()
+
+        val dir = VPaths.appDir(context, packageName).apply { mkdirs() }
+        val copies = mutableListOf<String>()
+
+        splits.forEachIndexed { index, path ->
+            val source = File(path)
+            if (!source.isFile) {
+                Log.w(TAG, "split $path missing, skipping")
+                return@forEachIndexed
+            }
+            // Name by index, not by the original config name: two splits can
+            // share a config suffix and would overwrite each other.
+            val target = File(dir, "split_$index.apk")
+            if (copy(source, target)) {
+                copies += target.absolutePath
+            } else {
+                Log.w(TAG, "split $path could not be copied, skipping")
+            }
+        }
+
+        Log.i(TAG, "copied ${copies.size}/${splits.size} splits for $packageName")
+        return copies
     }
 
     private fun copy(source: File, target: File): Boolean = try {
