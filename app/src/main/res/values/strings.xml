@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">VApp</string>
+    <string name="app_subtitle">Android app cloner</string>
+    <string name="core_section_title">Core module</string>
+    <string name="core_status">Core %1$s · %2$s</string>
+    <string name="core_ready">linked</string>
+    <string name="core_not_ready">not initialised</string>
+    <string name="placeholder_action">Clone an app</string>
+    <string name="coming_soon">Coming soon</string>
+</resources>
