@@ -35,8 +35,10 @@ val releaseKeyPassword = secret("VAPP_KEY_PASSWORD", "keyPassword") ?: releaseSt
 val hasReleaseKeystore = releaseStoreFile.isFile && !releaseStorePassword.isNullOrBlank()
 
 android {
+    // Host application: targets SDK 35 as required.
     namespace = "com.vapp.app"
     compileSdk = 35
+    ndkVersion = "27.2.12479018"
 
     defaultConfig {
         applicationId = "com.vapp"
@@ -45,6 +47,11 @@ android {
         versionCode = 1
         versionName = "0.1.0"
         vectorDrawables.useSupportLibrary = true
+
+        // The engine ships a lot of proxy/stub components and a growing dex.
+        multiDexEnabled = true
+
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     signingConfigs {
@@ -106,7 +113,23 @@ android {
     }
 
     packaging {
-        resources.excludes += setOf("/META-INF/{AL2.0,LGPL2.1}")
+        // Mirrors the reference's packaging rules; the legacy AARs ship duplicate
+        // metadata that would otherwise fail the merge.
+        jniLibs {
+            useLegacyPackaging = true
+            excludes += "**/libandroidx.graphics.path.so"
+        }
+        resources {
+            excludes += setOf(
+                "/META-INF/{AL2.0,LGPL2.1}",
+                "META-INF/DEPENDENCIES",
+                "META-INF/LICENSE*",
+                "META-INF/NOTICE*",
+                "META-INF/*.kotlin_module",
+                "META-INF/versions/9/OSGI-INF/MANIFEST.MF",
+                "**/libandroidx.graphics.path.so",
+            )
+        }
     }
 }
 
@@ -114,11 +137,20 @@ dependencies {
     // The cloner core lives in the `vapp` library module.
     implementation(project(":vapp"))
 
+    // UI is built only on AndroidX / Material. The reference's third-party
+    // widgets are replaced by our own small custom views in widget/.
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.appcompat)
     implementation(libs.androidx.activity.ktx)
+    implementation(libs.androidx.fragment.ktx)
     implementation(libs.androidx.constraintlayout)
+    implementation(libs.androidx.recyclerview)
+    implementation(libs.androidx.viewpager2)
+    implementation(libs.androidx.lifecycle.runtime)
     implementation(libs.material)
 
-    // don't test
+    testImplementation(libs.junit)
+    androidTestImplementation(libs.androidx.junit)
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.espresso.core)
 }

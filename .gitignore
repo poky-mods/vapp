@@ -18,6 +18,8 @@ captures/
 *.aab
 *.aar
 !gradle/wrapper/gradle-wrapper.jar
+# Vendored UI AARs are part of the byte-identical port (see NOTICE).
+!app/libs/*.aar
 
 # OS
 .DS_Store
@@ -27,6 +29,10 @@ Thumbs.db
 __pycache__/
 .polydev/
 .base/
+
+# Reference checkout for ground-level study (never built, never committed).
+# Pinned commit is recorded in docs/REFERENCE.md.
+.ref/
 
 # Signing material is supplied by GitHub secrets in CI, never committed.
 keystore.properties

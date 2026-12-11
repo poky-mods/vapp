@@ -1,0 +1,26 @@
+VApp
+====
+
+This project re-implements, from scratch, an Android app-cloner / virtualization
+container. Its UI *design* (app grid, installer screen, toolbar, colour tokens)
+is inspired by the NewBlackbox project; the implementation is independent.
+
+Reference studied (not built, not vendored, not committed):
+
+    ALEX5402/NewBlackbox
+    Copyright the NewBlackbox contributors
+    Licensed under the Apache License, Version 2.0
+    https://github.com/ALEX5402/NewBlackbox
+
+Scope of reuse — design only:
+  * Screen layout and visual design of the app grid and the installer list.
+  * Colour tokens and toolbar styling.
+
+Explicitly NOT reused:
+  * No source code from the reference's `Bcore` module (the virtualization
+    engine). VApp's engine in `:vapp` is an independent implementation.
+  * No vendored third-party AARs. Widgets such as the corner label, the pager
+    dots indicator and the search field are re-implemented with AndroidX and
+    small custom views under `app/src/main/java/com/vapp/app/widget/`.
+
+Apache License 2.0: https://www.apache.org/licenses/LICENSE-2.0

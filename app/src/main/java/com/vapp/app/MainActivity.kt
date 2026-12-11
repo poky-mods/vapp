@@ -1,13 +1,18 @@
 package com.vapp.app
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.appcompat.app.AppCompatActivity
+import androidx.fragment.app.Fragment
+import androidx.viewpager2.adapter.FragmentStateAdapter
+import androidx.viewpager2.widget.ViewPager2
 import com.vapp.app.databinding.ActivityMainBinding
-import com.vapp.core.VAppCore
+import com.vapp.app.view.apps.AppsFragment
+import com.vapp.app.view.list.ListActivity
 
 /**
- * Single-screen shell. It only presents state coming from the core module;
- * the cloning pipeline itself lives in `:vapp`.
+ * Home screen: paged grid of clonable apps with a dot indicator, plus the
+ * install action.
  */
 class MainActivity : AppCompatActivity() {
 
@@ -18,15 +23,30 @@ class MainActivity : AppCompatActivity() {
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
-        binding.coreStatus.text = getString(
-            R.string.core_status,
-            VAppCore.VERSION,
-            if (VAppCore.isReady) getString(R.string.core_ready) else getString(R.string.core_not_ready),
+        val pagerAdapter = GridPagerAdapter(this)
+        binding.viewPager.adapter = pagerAdapter
+        binding.dotsIndicator.setDots(pagerAdapter.itemCount)
+
+        binding.viewPager.registerOnPageChangeCallback(
+            object : ViewPager2.OnPageChangeCallback() {
+                override fun onPageSelected(position: Int) {
+                    binding.dotsIndicator.setSelected(position)
+                }
+            },
         )
 
-        binding.placeholderButton.setOnClickListener {
-            binding.placeholderButton.isEnabled = false
-            binding.placeholderButton.text = getString(R.string.coming_soon)
+        binding.fab.setOnClickListener {
+            startActivity(Intent(this, ListActivity::class.java))
+        }
+    }
+
+    private class GridPagerAdapter(activity: AppCompatActivity) : FragmentStateAdapter(activity) {
+        override fun getItemCount(): Int = PAGES
+
+        override fun createFragment(position: Int): Fragment = AppsFragment.newInstance(position)
+
+        companion object {
+            private const val PAGES = 1
         }
     }
 }
