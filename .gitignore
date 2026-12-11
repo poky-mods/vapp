@@ -26,6 +26,7 @@ Thumbs.db
 # Tooling
 __pycache__/
 .polydev/
+.base/
 
 # Signing material is supplied by GitHub secrets in CI, never committed.
 keystore.properties

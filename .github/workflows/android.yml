@@ -39,8 +39,43 @@ jobs:
       - name: Make gradlew executable
         run: chmod +x ./gradlew
 
+      # Debug is signed with the same key as release, so this job needs the key too.
+      - name: Install signing key from secrets
+        env:
+          KEYSTORE_BASE64: ${{ secrets.VAPP_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.VAPP_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.VAPP_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.VAPP_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ]; then
+            echo "Signing secrets unavailable - falling back to the default debug key."
+            exit 0
+          fi
+          mkdir -p keystore
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > keystore/ci-release.jks
+          if ! keytool -list -keystore keystore/ci-release.jks -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null 2>&1; then
+            echo "::error::Signing secrets do not form a usable keystore (check base64, password and alias)"
+            exit 1
+          fi
+          {
+            echo "VAPP_KEYSTORE_FILE=keystore/ci-release.jks"
+            echo "VAPP_KEYSTORE_TYPE=JKS"
+            echo "VAPP_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD"
+            echo "VAPP_KEY_ALIAS=$KEY_ALIAS"
+            echo "VAPP_KEY_PASSWORD=$KEY_PASSWORD"
+          } >> "$GITHUB_ENV"
+
       - name: Assemble debug
         run: ./gradlew assembleDebug
+
+      - name: Verify debug APK signing certificate
+        run: |
+          APK=$(find app/build/outputs/apk/debug -name '*.apk' | head -n 1)
+          if [ -z "$APK" ]; then
+            echo "No debug APK produced"; exit 1
+          fi
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort | tail -n 1)
+          "$APKSIGNER" verify --print-certs "$APK"
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4

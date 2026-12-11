@@ -8,11 +8,12 @@ plugins {
 // ---------------------------------------------------------------------------
 // Release signing
 //
-// The keystore comes from android-signing-bundle.zip (JKS, 2048-bit RSA, valid
-// to 2054) and is committed so CI can produce an installable release APK with
-// no secrets configured. Replace it before shipping to a store.
+// No keystore or password is committed. CI decodes the key from repository
+// secrets (VAPP_*) into keystore/ci-release.jks before assembling.
 //
 // Precedence: environment variables (CI secrets) > keystore.properties > defaults.
+// When no usable keystore is present the release build stays unsigned instead of
+// failing, and debug keeps using the standard Android debug key.
 // ---------------------------------------------------------------------------
 val keystoreProperties = Properties().apply {
     val file = rootProject.file("keystore.properties")
@@ -61,12 +62,18 @@ android {
         }
     }
 
+    // Both build types deliberately share one signing identity (release key),
+    // so debug and release builds are signed by the same certificate.
+    val releaseSigning = if (hasReleaseKeystore) signingConfigs.getByName("release") else null
+
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("release")
+            // Falls back to the default debug key only when no signing secrets
+            // are available (e.g. fork PRs), so assembleDebug never fails.
+            if (releaseSigning != null) signingConfig = releaseSigning
         }
         release {
             isMinifyEnabled = true
@@ -75,8 +82,10 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
-            
-            signingConfig = signingConfigs.getByName("release")
+
+            // Only wire the release key when it actually exists; otherwise Gradle
+            // emits app-release-unsigned.apk instead of failing configuration.
+            signingConfig = releaseSigning
         }
     }
 
