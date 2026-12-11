@@ -71,9 +71,7 @@ android {
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
             isMinifyEnabled = false
-            // Falls back to the default debug key only when no signing secrets
-            // are available (e.g. fork PRs), so assembleDebug never fails.
-            if (releaseSigning != null) signingConfig = releaseSigning
+            signingConfig = releaseSigning
         }
         release {
             isMinifyEnabled = true
@@ -82,9 +80,7 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
-
-            // Only wire the release key when it actually exists; otherwise Gradle
-            // emits app-release-unsigned.apk instead of failing configuration.
+            
             signingConfig = releaseSigning
         }
     }
